@@ -14,7 +14,7 @@ export default function RegisterPage() {
     password: "",
   });
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState([]);
   const [submitting, setSubmitting] = useState(false);
 
   const handleChange = (e) => {
@@ -24,19 +24,73 @@ export default function RegisterPage() {
     }));
   };
 
+  const validateForm = () => {
+    const list = [];
+    const name = formData.name.trim();
+    const email = formData.email.trim();
+    const password = formData.password;
+    const ageNum = Number(formData.age);
+
+    if (!name) {
+      list.push("Name is required.");
+    }
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      list.push("Please enter a valid email address.");
+    }
+
+    if (
+      password.length < 8 ||
+      !/[A-Z]/.test(password) ||
+      !/[a-z]/.test(password) ||
+      !/[^A-Za-z0-9]/.test(password)
+    ) {
+      list.push(
+        "Password must be at least 8 characters with 1 uppercase, 1 lowercase, and 1 special character."
+      );
+    }
+
+    if (!formData.age || !Number.isInteger(ageNum) || ageNum < 18) {
+      list.push("Age must be a whole number, 18 or above.");
+    }
+
+    return list;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
+    setErrors([]);
+
+    const validationErrors = validateForm();
+    if (validationErrors.length > 0) {
+      setErrors(validationErrors);
+      return;
+    }
+
     setSubmitting(true);
 
     try {
       await register({
-        ...formData,
+        name: formData.name.trim(),
+        email: formData.email.trim(),
         age: Number(formData.age),
+        password: formData.password,
       });
-      navigate("/dashboard");
+
+      navigate("/login", {
+        state: { successMessage: "Registration successful. Please log in." },
+      });
     } catch (err) {
-      setError(getErrorMessage(err, "Registration failed"));
+      const apiErrors = err.response?.data?.errors;
+      if (Array.isArray(apiErrors) && apiErrors.length > 0) {
+        setErrors(
+          apiErrors.map((item) =>
+            typeof item === "string" ? item : item.message || item.msg
+          )
+        );
+      } else {
+        setErrors([getErrorMessage(err, "Registration failed")]);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -48,16 +102,27 @@ export default function RegisterPage() {
         <h2>Create Account</h2>
         <p className="muted">Register as a new applicant to request loans.</p>
 
-        {error && <div className="alert alert-error">{error}</div>}
+        {errors.length > 0 && (
+          <div className="alert alert-error">
+            {errors.length === 1 ? (
+              <div>{errors[0]}</div>
+            ) : (
+              <ul style={{ paddingLeft: "1.2rem" }}>
+                {errors.map((errMsg, index) => (
+                  <li key={index}>{errMsg}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
-        <form onSubmit={handleSubmit} className="form">
+        <form onSubmit={handleSubmit} className="form" noValidate>
           <div className="form-group">
             <label htmlFor="name">Full Name</label>
             <input
               id="name"
               name="name"
               type="text"
-              required
               value={formData.name}
               onChange={handleChange}
               placeholder="Enter your full name"
@@ -70,7 +135,6 @@ export default function RegisterPage() {
               id="email"
               name="email"
               type="email"
-              required
               value={formData.email}
               onChange={handleChange}
               placeholder="you@example.com"
@@ -83,9 +147,6 @@ export default function RegisterPage() {
               id="age"
               name="age"
               type="number"
-              min="18"
-              max="100"
-              required
               value={formData.age}
               onChange={handleChange}
               placeholder="e.g. 24"
@@ -99,10 +160,9 @@ export default function RegisterPage() {
                 id="password"
                 name="password"
                 type={showPassword ? "text" : "password"}
-                required
                 value={formData.password}
                 onChange={handleChange}
-                placeholder="Enter a strong password"
+                placeholder="Min 8 chars, uppercase, lowercase & symbol"
               />
               <button
                 type="button"
@@ -130,7 +190,7 @@ export default function RegisterPage() {
             disabled={submitting}
             className="btn btn-primary btn-block"
           >
-            {submitting ? "Creating account..." : "Register"}
+            {submitting ? "Please wait..." : "Register"}
           </button>
         </form>
 

@@ -1,20 +1,20 @@
-import { Navigate } from "react-router";
+import { Navigate, Outlet } from "react-router";
 import { useAuth } from "../context/AuthContext";
 
-export default function AdminRoute({ children }) {
-  const { isAuthenticated, isAdmin, loading } = useAuth();
+export default function AdminRoute() {
+  const { user, loading } = useAuth();
 
   if (loading) {
-    return <div className="page-status">Checking permissions...</div>;
+    return <div className="page-status">Checking session...</div>;
   }
 
-  if (!isAuthenticated) {
+  if (!user) {
     return <Navigate to="/login" replace />;
   }
 
-  if (!isAdmin) {
+  if (user.role !== "ADMIN") {
     return <Navigate to="/dashboard" replace />;
   }
 
-  return children;
+  return <Outlet />;
 }

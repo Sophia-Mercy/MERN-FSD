@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../context/AuthContext";
 import { getErrorMessage } from "../utils/getErrorMessage";
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, sessionExpiredMessage, clearSessionExpiredMessage } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const successBanner = location.state?.successMessage || "";
 
   const [formData, setFormData] = useState({
     email: "",
@@ -25,10 +28,28 @@ export default function LoginPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    clearSessionExpiredMessage();
+
+    if (
+      !formData.email.trim() ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())
+    ) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+
+    if (!formData.password) {
+      setError("Password is required.");
+      return;
+    }
+
     setSubmitting(true);
 
     try {
-      const data = await login(formData);
+      const data = await login({
+        email: formData.email.trim(),
+        password: formData.password,
+      });
       const role = data?.user?.role || data?.data?.role;
       navigate(role === "ADMIN" ? "/admin" : "/dashboard");
     } catch (err) {
@@ -44,16 +65,22 @@ export default function LoginPage() {
         <h2>Sign In</h2>
         <p className="muted">Access your dashboard or admin portal.</p>
 
-        {error && <div className="alert alert-error">{error}</div>}
+        {successBanner && (
+          <div className="alert alert-success">{successBanner}</div>
+        )}
+        {(error || sessionExpiredMessage) && (
+          <div className="alert alert-error">
+            {error || sessionExpiredMessage}
+          </div>
+        )}
 
-        <form onSubmit={handleSubmit} className="form">
+        <form onSubmit={handleSubmit} className="form" noValidate>
           <div className="form-group">
             <label htmlFor="email">Email Address</label>
             <input
               id="email"
               name="email"
               type="email"
-              required
               value={formData.email}
               onChange={handleChange}
               placeholder="you@example.com"
@@ -67,7 +94,6 @@ export default function LoginPage() {
                 id="password"
                 name="password"
                 type={showPassword ? "text" : "password"}
-                required
                 value={formData.password}
                 onChange={handleChange}
                 placeholder="Enter your password"
@@ -98,7 +124,7 @@ export default function LoginPage() {
             disabled={submitting}
             className="btn btn-primary btn-block"
           >
-            {submitting ? "Signing in..." : "Login"}
+            {submitting ? "Please wait..." : "Login"}
           </button>
         </form>
 

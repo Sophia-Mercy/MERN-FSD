@@ -2,7 +2,7 @@ import { Link, useNavigate } from "react-router";
 import { useAuth } from "../context/AuthContext";
 
 export default function Navbar() {
-  const { user, isAuthenticated, isAdmin, logout } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -18,7 +18,7 @@ export default function Navbar() {
         </Link>
 
         <nav className="nav-links">
-          {!isAuthenticated ? (
+          {!user ? (
             <>
               <Link to="/login">Login</Link>
               <Link to="/register" className="btn btn-primary btn-sm">
@@ -28,13 +28,10 @@ export default function Navbar() {
           ) : (
             <>
               <span className="user-badge">
-                {user?.name} ({user?.role})
+                {user.name} ({user.role})
               </span>
-              {isAdmin ? (
-                <Link to="/admin">Admin Panel</Link>
-              ) : (
-                <Link to="/dashboard">Dashboard</Link>
-              )}
+              <Link to="/dashboard">Dashboard</Link>
+              {user.role === "ADMIN" && <Link to="/admin">Admin Panel</Link>}
               <button onClick={handleLogout} className="btn btn-outline btn-sm">
                 Logout
               </button>

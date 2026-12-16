@@ -1,16 +1,16 @@
-import { Navigate } from "react-router";
+import { Navigate, Outlet } from "react-router";
 import { useAuth } from "../context/AuthContext";
 
-export default function PublicOnlyRoute({ children }) {
-  const { isAuthenticated, isAdmin, loading } = useAuth();
+export default function PublicOnlyRoute() {
+  const { user, loading } = useAuth();
 
   if (loading) {
-    return <div className="page-status">Loading...</div>;
+    return <div className="page-status">Checking session...</div>;
   }
 
-  if (isAuthenticated) {
-    return <Navigate to={isAdmin ? "/admin" : "/dashboard"} replace />;
+  if (user) {
+    return <Navigate to="/dashboard" replace />;
   }
 
-  return children;
+  return <Outlet />;
 }

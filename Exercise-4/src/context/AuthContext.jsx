@@ -6,11 +6,13 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [sessionExpiredMessage, setSessionExpiredMessage] = useState("");
 
-  const checkAuth = async () => {
+  const restoreSession = async () => {
     try {
       const res = await api.get("/auth/me");
-      setUser(res.data?.user || res.data?.data || res.data);
+      const userData = res.data?.user || res.data?.data || res.data;
+      setUser(userData && userData.email ? userData : null);
     } catch {
       setUser(null);
     } finally {
@@ -19,18 +21,27 @@ export function AuthProvider({ children }) {
   };
 
   useEffect(() => {
-    checkAuth();
+    restoreSession();
+
+    const handleExpired = () => {
+      setUser(null);
+      setSessionExpiredMessage("Session expired. Please log in again.");
+    };
+
+    window.addEventListener("auth:expired", handleExpired);
+    return () => window.removeEventListener("auth:expired", handleExpired);
   }, []);
 
-  const register = async (formData) => {
-    const res = await api.post("/auth/register", formData);
-    await checkAuth();
+  const register = async (payload) => {
+    const res = await api.post("/auth/register", payload);
     return res.data;
   };
 
-  const login = async (credentials) => {
-    const res = await api.post("/auth/login", credentials);
-    await checkAuth();
+  const login = async (payload) => {
+    setSessionExpiredMessage("");
+    const res = await api.post("/auth/login", payload);
+    const userData = res.data?.user || res.data?.data || res.data;
+    setUser(userData && userData.email ? userData : null);
     return res.data;
   };
 
@@ -42,17 +53,24 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const refreshUser = async () => {
+    const res = await api.get("/auth/me");
+    const userData = res.data?.user || res.data?.data || res.data;
+    setUser(userData && userData.email ? userData : null);
+    return userData;
+  };
+
   return (
     <AuthContext.Provider
       value={{
         user,
         loading,
-        isAuthenticated: Boolean(user),
-        isAdmin: user?.role === "ADMIN",
+        sessionExpiredMessage,
+        clearSessionExpiredMessage: () => setSessionExpiredMessage(""),
         register,
         login,
         logout,
-        checkAuth,
+        refreshUser,
       }}
     >
       {children}
@@ -61,9 +79,5 @@ export function AuthProvider({ children }) {
 }
 
 export function useAuth() {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used inside an AuthProvider");
-  }
-  return context;
+  return useContext(AuthContext);
 }

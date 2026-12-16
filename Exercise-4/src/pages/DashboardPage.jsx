@@ -1,46 +1,57 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { getErrorMessage } from "../utils/getErrorMessage";
 
 export default function DashboardPage() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
+
   const [requests, setRequests] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [loadingRequests, setLoadingRequests] = useState(true);
+  const [reloadingProfile, setReloadingProfile] = useState(false);
 
   const [formData, setFormData] = useState({
-    loanType: "PERSONAL",
+    loanType: "Personal Loan",
     amount: "",
     tenureMonths: "",
     purpose: "",
   });
 
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
   const fetchMyRequests = async () => {
     try {
-      setLoading(true);
+      setLoadingRequests(true);
       const res = await api.get("/requests/my");
       const list = res.data?.requests || res.data?.data || res.data || [];
       setRequests(Array.isArray(list) ? list : []);
     } catch (err) {
-      // Fallback if backend uses GET /requests for user's own requests
-      try {
-        const res = await api.get("/requests");
-        const list = res.data?.requests || res.data?.data || res.data || [];
-        setRequests(Array.isArray(list) ? list : []);
-      } catch (fallbackErr) {
-        setError(getErrorMessage(fallbackErr, "Failed to load loan requests"));
-      }
+      setError(getErrorMessage(err, "Failed to load loan requests"));
     } finally {
-      setLoading(false);
+      setLoadingRequests(false);
     }
   };
 
   useEffect(() => {
     fetchMyRequests();
   }, []);
+
+  const handleReloadProfile = async () => {
+    setError("");
+    setSuccess("");
+    setReloadingProfile(true);
+    try {
+      await refreshUser();
+      setSuccess("Profile reloaded successfully.");
+    } catch (err) {
+      setError(getErrorMessage(err, "Failed to reload profile"));
+    } finally {
+      setReloadingProfile(false);
+    }
+  };
 
   const handleChange = (e) => {
     setFormData((prev) => ({
@@ -62,9 +73,10 @@ export default function DashboardPage() {
         tenureMonths: Number(formData.tenureMonths),
         purpose: formData.purpose,
       });
+
       setSuccess("Loan request submitted successfully.");
       setFormData({
-        loanType: "PERSONAL",
+        loanType: "Personal Loan",
         amount: "",
         tenureMonths: "",
         purpose: "",
@@ -77,14 +89,36 @@ export default function DashboardPage() {
     }
   };
 
+  const dashboardHeading =
+    user?.role === "ADMIN" ? "Admin Dashboard" : "Customer Dashboard";
+
   return (
     <div className="container">
-      <div className="page-header">
+      <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "1rem" }}>
         <div>
-          <h1>Applicant Dashboard</h1>
+          <h1>{dashboardHeading}</h1>
           <p className="muted">
-            Welcome, {user?.name} ({user?.email})
+            <strong>Name:</strong> {user?.name} &nbsp;|&nbsp;{" "}
+            <strong>Email:</strong> {user?.email} &nbsp;|&nbsp;{" "}
+            <strong>Age:</strong> {user?.age} &nbsp;|&nbsp;{" "}
+            <strong>Role:</strong> {user?.role}
           </p>
+        </div>
+
+        <div style={{ display: "flex", gap: "0.5rem" }}>
+          {user?.role === "ADMIN" && (
+            <Link to="/admin" className="btn btn-primary btn-sm">
+              Open Admin Portal
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={handleReloadProfile}
+            disabled={reloadingProfile}
+            className="btn btn-outline btn-sm"
+          >
+            {reloadingProfile ? "Reloading..." : "Reload profile"}
+          </button>
         </div>
       </div>
 
@@ -103,10 +137,10 @@ export default function DashboardPage() {
                 value={formData.loanType}
                 onChange={handleChange}
               >
-                <option value="PERSONAL">Personal Loan</option>
-                <option value="HOME">Home Loan</option>
-                <option value="EDUCATION">Education Loan</option>
-                <option value="BUSINESS">Business Loan</option>
+                <option value="Personal Loan">Personal Loan</option>
+                <option value="Home Loan">Home Loan</option>
+                <option value="Education Loan">Education Loan</option>
+                <option value="Business Loan">Business Loan</option>
               </select>
             </div>
 
@@ -130,7 +164,7 @@ export default function DashboardPage() {
                 id="tenureMonths"
                 name="tenureMonths"
                 type="number"
-                min="3"
+                min="1"
                 max="360"
                 required
                 value={formData.tenureMonths}
@@ -148,7 +182,7 @@ export default function DashboardPage() {
                 required
                 value={formData.purpose}
                 onChange={handleChange}
-                placeholder="Describe why you need this loan"
+                placeholder="Briefly describe the purpose of this loan"
               />
             </div>
 
@@ -164,7 +198,7 @@ export default function DashboardPage() {
 
         <div className="card">
           <h2>My Loan Requests</h2>
-          {loading ? (
+          {loadingRequests ? (
             <p className="muted">Loading your requests...</p>
           ) : requests.length === 0 ? (
             <p className="muted">No loan requests submitted yet.</p>
@@ -173,7 +207,7 @@ export default function DashboardPage() {
               {requests.map((req) => (
                 <div key={req._id} className="request-item">
                   <div className="request-top">
-                    <strong>{req.loanType || "LOAN"}</strong>
+                    <strong>{req.loanType || "Loan Request"}</strong>
                     <span
                       className={`status-badge status-${(
                         req.status || "PENDING"
@@ -187,8 +221,11 @@ export default function DashboardPage() {
                     {req.tenureMonths} months
                   </p>
                   <p className="muted">{req.purpose}</p>
-                  {req.adminRemarks && (
-                    <p className="remarks">Admin Remarks: {req.adminRemarks}</p>
+                  {(req.adminRemarks || req.remarks) && (
+                    <p className="remarks">
+                      <strong>Admin Remarks:</strong>{" "}
+                      {req.adminRemarks || req.remarks}
+                    </p>
                   )}
                 </div>
               ))}
